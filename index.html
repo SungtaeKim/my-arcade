@@ -4,15 +4,30 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>내 작품 포트폴리오</title>
+  <!-- 제목용 글꼴(Jua)과 조작키 배지용 글꼴(JetBrains Mono). 본문은 common.css의 Pretendard 그대로 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=JetBrains+Mono:wght@600&display=swap" />
   <link rel="stylesheet" href="common.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
+  <!-- 아이콘 모음: 아래에서 <use href="#i-play"/> 처럼 불러 씀 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-pad" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M7 7h10a5 5 0 0 1 4.9 6l-.6 3a2.6 2.6 0 0 1-4.5 1.2L15 15H9l-1.8 2.2a2.6 2.6 0 0 1-4.5-1.2l-.6-3A5 5 0 0 1 7 7z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8 10v3M6.5 11.5h3"/><circle cx="15.5" cy="10.5" r="1.1" fill="currentColor"/><circle cx="17.5" cy="12.5" r="1.1" fill="currentColor"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 6h10M4 11h7M4 16h5M14 19l1-4 6-6 3 3-6 6z"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></symbol>
+  </svg>
+
   <!-- ── 공통 메뉴 ── -->
-  <nav class="site-nav">
+  <nav class="site-nav" aria-label="주 메뉴">
     <div class="nav-inner">
-      <a class="logo" href="#about">🎮 코딩 탐험가</a>
+      <a class="logo" href="#about"><svg class="icon" aria-hidden="true"><use href="#i-pad"/></svg>코딩 탐험가</a>
       <ul>
         <li><a href="#about">소개</a></li>
         <li><a href="#works">작품</a></li>
@@ -26,36 +41,38 @@
     <!-- ── 내 소개 (이름과 문구는 자유롭게 바꾸세요) ── -->
     <section id="about" class="intro">
       <div class="avatar" aria-hidden="true">🧑‍💻</div>
-      <div>
-        <h1>안녕하세요, 코딩 탐험가입니다</h1>
-        <p>Claude와 함께 브라우저에서 돌아가는 3D 게임과 공간을 만들고 있어요.
-           아래 카드를 눌러 작품을 직접 플레이해 보고, 방명록에 한마디 남겨 주세요!</p>
-        <div class="tags">
-          <span class="tag">HTML</span>
-          <span class="tag">JavaScript</span>
-          <span class="tag">Three.js</span>
-          <span class="tag">3D 게임</span>
+      <div class="intro-text">
+        <h1>안녕하세요, <span class="hl">코딩 탐험가</span>입니다</h1>
+        <p>브라우저 위에서 바로 실행되는 3D 슈팅 게임과 인터랙티브 웹 공간을 만듭니다.
+           별도 설치 없이 원하는 작품 카드를 눌러 지금 바로 플레이해 보세요.</p>
+        <div class="tags" aria-label="기술 태그">
+          <span class="tag green">HTML</span>
+          <span class="tag green">JavaScript</span>
+          <span class="tag pink">Three.js</span>
+          <span class="tag yellow">3D 게임</span>
         </div>
+        <a class="btn" href="#works"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>작품 플레이하기</a>
       </div>
     </section>
 
-    <!-- ── 작품 카드 3개 ── -->
+    <!-- ── 작품 ── -->
     <section id="works" class="works">
       <div class="section-title">
-        <h2>작품</h2>
-        <span>카드를 누르면 새 탭에서 열려요</span>
+        <h2>대표 작품</h2>
+        <span>카드를 누르면 새 탭에서 바로 실행돼요</span>
       </div>
 
+      <!-- 대표작 3개: 카드 전체가 링크 -->
       <div class="grid">
         <!-- 1. 은하 방어대 3D -->
-        <a class="card" href="my-arcade/game.html" target="_blank">
+        <a class="card" href="my-arcade/game.html" target="_blank" rel="noopener">
           <span class="thumb">
             <svg viewBox="0 0 320 200" aria-hidden="true">
               <rect width="320" height="200" fill="#0b1030"/>
               <g fill="#fff" opacity="0.8">
-                <circle cx="30" cy="30" r="1.2"/><circle cx="90" cy="70" r="1"/><circle cx="150" cy="20" r="1.4"/>
-                <circle cx="210" cy="60" r="1"/><circle cx="280" cy="25" r="1.3"/><circle cx="300" cy="120" r="1"/>
-                <circle cx="50" cy="140" r="1"/><circle cx="250" cy="160" r="1.2"/><circle cx="20" cy="185" r="1"/>
+              <circle cx="30" cy="30" r="1.2"/><circle cx="90" cy="70" r="1"/><circle cx="150" cy="20" r="1.4"/>
+              <circle cx="210" cy="60" r="1"/><circle cx="280" cy="25" r="1.3"/><circle cx="300" cy="120" r="1"/>
+              <circle cx="50" cy="140" r="1"/><circle cx="250" cy="160" r="1.2"/><circle cx="20" cy="185" r="1"/>
               </g>
               <ellipse cx="100" cy="45" rx="16" ry="6" fill="#3ddc84"/>
               <ellipse cx="160" cy="45" rx="16" ry="6" fill="#3ddc84"/>
@@ -67,19 +84,20 @@
               <rect x="158" y="110" width="4" height="40" rx="2" fill="#7ee8ff"/>
               <polygon points="160,150 145,180 160,172 175,180" fill="#e8ecff"/>
               <circle cx="160" cy="176" r="4" fill="#ffb347"/>
-            </svg>
+              </svg>
+            <span class="kind">3D 슈팅 게임</span>
           </span>
           <span class="card-body">
-            <span class="card-kind">3D 슈팅 게임</span>
             <h3>은하 방어대 3D</h3>
-            <p>대형을 이룬 적 함대를 격추하고 급강하 공격을 피하며 웨이브를 이어가요. 총알과 레이저 두 가지 무기를 바꿔 쓸 수 있어요.</p>
-            <span class="keys"><b>← →</b> 이동 · <b>Space</b> 발사 · <b>Z</b> 무기 전환 · <b>P</b> 일시정지</span>
-            <span class="play">플레이하기 →</span>
+            <span class="desc">대형을 이룬 적 함대를 격추하고 급강하 공격을 피하며 웨이브를 이어가요. 총알과 레이저 두 가지 무기를 바꿔 쓸 수 있어요.</span>
+            <span class="keys"><kbd>← →</kbd> 이동 <kbd>Space</kbd> 발사 <kbd class="g">Z</kbd> 무기 <kbd class="m">P</kbd> 일시정지</span>
+            <span class="pc-only"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg>키보드 조작 게임 · PC에서 플레이하세요</span>
+            <span class="btn block"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>플레이하기</span>
           </span>
         </a>
 
-        <!-- 2. 우리 집 3D 둘러보기 -->
-        <a class="card" href="my-arcade/home-3d.html" target="_blank">
+        <!-- 2. 우리 집 3D 둘러보기 (밝은 작품: 네온 테두리 액자) -->
+        <a class="card" href="my-arcade/home-3d.html" target="_blank" rel="noopener">
           <span class="thumb">
             <svg viewBox="0 0 320 200" aria-hidden="true">
               <rect width="320" height="200" fill="#ffe9c9"/>
@@ -95,19 +113,19 @@
               <rect x="206" y="58" width="14" height="28" fill="#8a3d2d"/>
               <circle cx="40" cy="140" r="16" fill="#5fa84a"/><rect x="37" y="146" width="6" height="18" fill="#8a5a3b"/>
               <circle cx="284" cy="138" r="14" fill="#5fa84a"/><rect x="281" y="144" width="6" height="18" fill="#8a5a3b"/>
-            </svg>
+              </svg>
+            <span class="kind">3D 공간 둘러보기</span>
           </span>
           <span class="card-body">
-            <span class="card-kind">3D 공간 둘러보기</span>
             <h3>우리 집 3D 둘러보기</h3>
-            <p>3D로 지은 우리 집을 이리저리 돌려 보며 구경해요. 방 버튼을 눌러 이동하고, 벽 낮추기·자동 회전으로 집 안을 살펴볼 수 있어요.</p>
-            <span class="keys"><b>드래그</b> 회전 · <b>휠</b> 확대/축소 · <b>방 버튼</b> 이동</span>
-            <span class="play">둘러보기 →</span>
+            <span class="desc">3D로 지은 우리 집을 이리저리 돌려 보며 구경해요. 방 버튼을 눌러 이동하고, 벽 낮추기·자동 회전으로 집 안을 살펴볼 수 있어요.</span>
+            <span class="keys"><kbd>드래그</kbd> 회전 <span class="desk-only"><kbd>휠</kbd> 확대/축소</span> <kbd class="g">방 버튼</kbd> 이동</span>
+            <span class="btn block"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>둘러보기</span>
           </span>
         </a>
 
-        <!-- 3. 섬 미니 RPG -->
-        <a class="card" href="3d실습/world.html" target="_blank">
+        <!-- 3. 섬 미니 RPG (제작 중) -->
+        <a class="card wip" href="3d실습/world.html" target="_blank" rel="noopener">
           <span class="thumb">
             <svg viewBox="0 0 320 200" aria-hidden="true">
               <rect width="320" height="200" fill="#87ceeb"/>
@@ -117,9 +135,9 @@
               <rect x="248" y="134" width="58" height="8" fill="#a0703f"/>
               <path d="M96 132 Q92 100 100 82" stroke="#8a5a3b" stroke-width="5" fill="none"/>
               <g fill="#3e9b4f">
-                <ellipse cx="88" cy="80" rx="16" ry="5" transform="rotate(-20 88 80)"/>
-                <ellipse cx="112" cy="80" rx="16" ry="5" transform="rotate(20 112 80)"/>
-                <ellipse cx="100" cy="74" rx="5" ry="14"/>
+              <ellipse cx="88" cy="80" rx="16" ry="5" transform="rotate(-20 88 80)"/>
+              <ellipse cx="112" cy="80" rx="16" ry="5" transform="rotate(20 112 80)"/>
+              <ellipse cx="100" cy="74" rx="5" ry="14"/>
               </g>
               <ellipse cx="208" cy="132" rx="12" ry="6" fill="#888f99"/>
               <rect x="150" y="108" width="14" height="26" rx="7" fill="#3f6ad8"/>
@@ -128,15 +146,57 @@
               <ellipse cx="128" cy="144" rx="9" ry="6" fill="#e04848"/>
               <circle cx="187" cy="138" r="1.5" fill="#fff"/><circle cx="193" cy="138" r="1.5" fill="#fff"/>
               <circle cx="125" cy="142" r="1.5" fill="#fff"/><circle cx="131" cy="142" r="1.5" fill="#fff"/>
-            </svg>
+              </svg>
+            <span class="kind">3D 미니 RPG</span>
+            <span class="badge-wip">제작 중</span>
           </span>
           <span class="card-body">
-            <span class="card-kind">3D 미니 RPG · 제작 중</span>
             <h3>섬 미니 RPG</h3>
-            <p>야자수와 부두가 있는 작은 섬을 돌아다니는 3인칭 RPG예요. 섬을 누비는 몬스터가 가까이 가면 쫓아와요. 공격과 승패는 다음 단계에서 만들 예정!</p>
-            <span class="keys"><b>WASD</b> 이동 · <b>Shift</b> 달리기 · <b>드래그</b> 카메라</span>
-            <span class="play">탐험하기 →</span>
+            <span class="desc">야자수와 부두가 있는 작은 섬을 돌아다니는 3인칭 RPG예요. 섬을 누비는 몬스터가 가까이 가면 쫓아와요. 공격과 승패는 다음 단계에서 만들 예정!</span>
+            <span class="keys"><kbd>WASD</kbd> 이동 <kbd>Shift</kbd> 달리기 <kbd class="g">드래그</kbd> 카메라</span>
+            <span class="pc-only"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg>WASD 이동 게임 · PC에서 플레이하세요</span>
+            <span class="btn block"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>탐험하기</span>
           </span>
+        </a>
+      </div>
+
+      <!-- 그 밖의 작품 5개 -->
+      <h3 class="more-title">더 많은 아케이드 작품</h3>
+      <div class="mini-grid">
+        <a class="mini" href="my-arcade/shooter-2d.html" target="_blank" rel="noopener">
+          <span class="mini-text">
+            <span class="mini-head"><b>은하 방어대 (2D)</b><span class="chip green">2D 슈팅</span></span>
+            <span class="desc">시안·핑크·노랑 네온 색감으로 즐기는 클래식 2D 슈팅</span>
+          </span>
+          <svg class="icon arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </a>
+        <a class="mini" href="my-arcade/breakout.html" target="_blank" rel="noopener">
+          <span class="mini-text">
+            <span class="mini-head"><b>벽돌깨기</b><span class="chip green">2D 게임</span></span>
+            <span class="desc">패들로 공을 튕겨 노랑·빨강 블록을 깨는 아케이드</span>
+          </span>
+          <svg class="icon arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </a>
+        <a class="mini" href="my-arcade/snake.html" target="_blank" rel="noopener">
+          <span class="mini-text">
+            <span class="mini-head"><b>스네이크</b><span class="chip green">2D 게임</span></span>
+            <span class="desc">초록 네온 뱀을 조종해 먹이를 먹고 점수를 올리는 게임</span>
+          </span>
+          <svg class="icon arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </a>
+        <a class="mini" href="my-arcade/index.html" target="_blank" rel="noopener">
+          <span class="mini-text">
+            <span class="mini-head"><b>동네 공원 산책</b><span class="chip pink">3D 산책</span></span>
+            <span class="desc">하늘색 하늘과 파스텔 공원을 천천히 거니는 3D 산책</span>
+          </span>
+          <svg class="icon arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </a>
+        <a class="mini wide" href="calendar-3d.html" target="_blank" rel="noopener">
+          <span class="mini-text">
+            <span class="mini-head"><b>이번 주 일정 3D 막대그래프</b><span class="chip pink">3D 시각화</span></span>
+            <span class="desc">주간 일정을 3D 막대로 자유롭게 돌려 보는 인터랙티브 그래프</span>
+          </span>
+          <svg class="icon arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
         </a>
       </div>
     </section>
@@ -150,19 +210,35 @@
 
       <div class="gb-box">
         <form id="gbForm" class="gb-form" autocomplete="off">
-          <input id="gbName" type="text" maxlength="20" placeholder="닉네임" required />
-          <textarea id="gbMsg" maxlength="300" placeholder="작품을 본 소감을 남겨 주세요" required></textarea>
-          <button type="submit">남기기</button>
+          <label>
+            <span>닉네임</span>
+            <input id="gbName" type="text" maxlength="20" placeholder="닉네임" required />
+          </label>
+          <label>
+            <span>소감</span>
+            <textarea id="gbMsg" maxlength="300" placeholder="게임을 플레이한 소감을 남겨 주세요" required></textarea>
+          </label>
+          <button class="btn" type="submit">남기기</button>
         </form>
         <p class="gb-hint">남긴 글은 이 컴퓨터의 브라우저에 저장돼요. (Ctrl+Enter로도 남길 수 있어요)</p>
 
         <ul id="gbList" class="gb-list"></ul>
+
+        <!-- 글이 하나도 없을 때 보이는 안내 -->
+        <div id="gbEmpty" class="gb-empty" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-note"/></svg>
+          <p class="gb-empty-title">아직 남겨진 발자국이 없어요</p>
+          <p>첫 번째 소감을 남기고 코딩 탐험가에게 응원을 전해 주세요.</p>
+        </div>
       </div>
     </section>
   </main>
 
   <footer>
-    <div class="wrap">© 2026 코딩 탐험가 · Claude와 함께 만든 작품들</div>
+    <div class="wrap footer-inner">
+      <span>© 2026 코딩 탐험가 · Claude와 함께 만든 작품들</span>
+      <a href="https://github.com/SungtaeKim/my-arcade" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg>GitHub 저장소</a>
+    </div>
   </footer>
 
   <script src="script.js"></script>
