@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>이번 주 일정 3D 막대그래프</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  :root {
+    /* 어두운 차트 패널용 색 (블록 색은 아래 스크립트의 Google 캘린더 색을 사용) */
+    --panel: #0f1424;
+    --panel-2: #161d33;
+    --panel-line: rgba(255, 255, 255, 0.08);
+    --panel-ink: #eef1f8;
+    --panel-muted: #8f97ad;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font); }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 24px 56px; }
+
+  .kicker { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: 0.06em; }
+  h1 { margin: 2px 0 4px; font-size: 30px; letter-spacing: -0.035em; }
+  .sub { margin: 0 0 20px; color: var(--muted); font-size: 14.5px; }
+
+  /* ── 요약 숫자 ── */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
+  .stat .label { font-size: 12.5px; color: var(--muted); }
+  .stat .value { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .stat .value small { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
+
+  /* ── 차트 패널 (어두운 무대) ── */
+  .chart-card {
+    position: relative;
+    background: radial-gradient(120% 90% at 50% 0%, #1c2542 0%, var(--panel) 60%);
+    border-radius: 20px; overflow: hidden; color: var(--panel-ink);
+    box-shadow: 0 24px 48px rgba(15, 20, 36, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  .chart-head {
+    position: relative; z-index: 3;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px;
+    padding: 18px 22px 0;
+  }
+  .chart-title { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; margin-right: auto; }
+  .chart-title span { display: block; font-size: 12.5px; font-weight: 500; color: var(--panel-muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+  .legend span {
+    display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid var(--panel-line); color: #d5daea;
+  }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .legend em { font-style: normal; font-size: 11.5px; color: var(--panel-muted); font-variant-numeric: tabular-nums; }
+  .legend .unit i { background: none; border: 1.5px solid #aab3cc; width: 9px; height: 7px; border-radius: 2px;
+    box-shadow: 0 -4px 0 -1.5px #aab3cc; margin-top: 4px; }
+  .reset {
+    font: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 12px; border-radius: 999px;
+    border: 1px solid var(--panel-line); background: rgba(255, 255, 255, 0.06); color: #d5daea; cursor: pointer;
+  }
+  .reset:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+
+  #stage { position: relative; height: 580px; touch-action: none; cursor: grab; }
+  #stage.dragging { cursor: grabbing; }
+  #stage canvas { display: block; width: 100%; height: 100%; }
+
+  /* 3D 위에 띄우는 HTML 글자 (선명하게 보이도록 캔버스 대신 HTML 사용) */
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .lbl {
+    position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform;
+    font-size: 12px; font-weight: 600; color: var(--panel-muted); letter-spacing: 0.01em;
+    transition: color 0.2s, opacity 0.2s;
+  }
+  .lbl.hour { font-variant-numeric: tabular-nums; }
+  .lbl.allday { color: #d5daea; font-weight: 700; }
+  .lbl.day { font-size: 13px; color: #c5cbdc; }
+  .lbl.day b { font-weight: 700; color: var(--panel-ink); margin-right: 5px; }
+  .lbl.day.today b { color: #7fb4f5; }
+  .lbl.day .today-tag {
+    margin-left: 6px; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+    background: rgba(51, 140, 237, 0.22); color: #9cc6f8;
+  }
+  .lbl.active { color: #fff !important; }
+  .lbl.day.active b { color: #fff; }
+  .lbl.badge {
+    font-size: 11.5px; font-weight: 800; color: #fff; padding: 1px 7px; border-radius: 999px;
+    background: rgba(15, 20, 36, 0.75); border: 1px solid rgba(255, 255, 255, 0.18);
+    font-variant-numeric: tabular-nums;
+  }
+
+  #tip {
+    position: absolute; pointer-events: none; z-index: 5; opacity: 0; transform: translateY(4px);
+    transition: opacity 0.15s, transform 0.15s;
+    min-width: 200px; max-width: 300px; padding: 12px 14px; border-radius: 12px;
+    background: rgba(24, 30, 50, 0.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--panel-ink); font-size: 13px; line-height: 1.5;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+  }
+  #tip.show { opacity: 1; transform: none; }
+  #tip .kind { display: inline-flex; align-items: center; gap: 6px; color: var(--panel-muted); font-size: 11.5px; font-weight: 600; }
+  #tip .kind i { width: 8px; height: 8px; border-radius: 2px; }
+  #tip .when { font-size: 14px; font-weight: 700; margin: 2px 0 8px; }
+  #tip .when small { font-weight: 500; color: var(--panel-muted); margin-left: 4px; }
+  #tip ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  #tip li { padding-left: 14px; position: relative; color: #c9cfdf; }
+  #tip li::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 8px; height: 8px; border-radius: 2px; background: var(--dot, currentColor); }
+  #tip li.on { color: #fff; font-weight: 600; }
+  #tip li span { color: var(--panel-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+  .note {
+    position: relative; z-index: 3; margin: 0; padding: 12px 22px 16px;
+    font-size: 12px; line-height: 1.6; color: var(--panel-muted); border-top: 1px solid var(--panel-line);
+  }
+
+  /* ── 표로 보기 ── */
+  h2 { font-size: 20px; letter-spacing: -0.02em; margin: 36px 0 12px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #faf8f3; font-size: 13px; color: var(--muted); font-weight: 700; }
+  tr:last-child td { border-bottom: 0; }
+  td.day { font-weight: 700; white-space: nowrap; }
+  td.time { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .chip i { width: 9px; height: 9px; border-radius: 2px; }
+  tr.today td { background: #f3f6fd; }
+
+  @media (max-width: 720px) {
+    main { padding: 20px 14px 40px; }
+    h1 { font-size: 24px; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .chart-head { padding: 14px 14px 0; }
+    #stage { height: 460px; }
+    .lbl.day { font-size: 11.5px; }
+    .lbl.day .today-tag { display: none; }
+    th:nth-child(4), td:nth-child(4) { display: none; }
+  }
+</style>
+<!-- Three.js: 3d실습 폴더에 있는 파일을 같이 사용 (인터넷 없이도 작동) -->
+<script src="3d실습/lib/three.min.js"></script>
+</head>
+<body>
+  <nav class="site-nav">
+    <div class="nav-inner">
+      <a class="logo" href="index.html">🎮 코딩 탐험가</a>
+      <ul>
+        <li><a href="index.html#about">소개</a></li>
+        <li><a href="index.html#works">작품</a></li>
+        <li><a href="index.html#guestbook">방명록</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main>
+    <span class="kicker">GOOGLE CALENDAR · 2026. 12. 21 – 12. 27</span>
+    <h1>이번 주 일정 한눈에 보기</h1>
+    <p class="sub">요일과 시간대별 일정을 3D 블록으로 보여줘요. 블록 길이는 일정 시간만큼 이어져요. 블록에 마우스를 올리거나 탭하면 일정 이름이 나와요.</p>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="chart-card">
+      <div class="chart-head">
+        <div class="chart-title">요일 × 시간대 일정 분포<span>블록 1개 = 일정 1개 · 길이 = 시작~끝 시간</span></div>
+        <div class="legend" id="legend" aria-label="Google 캘린더 일정 색상"></div>
+        <button class="reset" id="reset" type="button">↺ 시점 초기화</button>
+      </div>
+      <div id="stage"><div id="labels"></div><div id="tip"></div></div>
+      <p class="note">드래그해서 돌려 보고, 휠이나 두 손가락으로 확대·축소할 수 있어요. 시간 일정은 시작부터 끝까지 이어진 블록 하나로(시간이 겹치면 위층에), 종일 일정은 맨 왼쪽 ‘종일’ 칸에 쌓았어요.
+        바이브코딩 교육(12/22~24)은 캘린더에 하나의 긴 일정으로 들어 있지만, 안내문에 따라 매일 09:30~17:30으로 나눠 표시했어요.
+        블록 색은 Google 캘린더에서 일정마다 지정한 색이에요. 색을 따로 지정하지 않은 일정(캘린더 기본 색)은 회색으로 표시했어요.</p>
+    </div>
+
+    <h2>표로 보기</h2>
+    <table>
+      <thead><tr><th>요일</th><th>시간</th><th>일정</th><th>색상</th></tr></thead>
+      <tbody id="table"></tbody>
+    </table>
+  </main>
+
+<script>
+// ───────────────────────────────────────────────
+// 1. 일정 데이터 (2026-12-22에 Google 캘린더에서 조회한 이번 주 일정)
+//    d: 요일(0=월 … 6=일), s/e: 시작·끝 시각(시간, 9.5 = 9시 30분), allDay: 종일 일정
+//    ※ 일정 설명(메모·비밀번호 등)은 넣지 않고 제목만 옮겼어요.
+// ───────────────────────────────────────────────
+const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
+const DATES = ['12/21', '12/22', '12/23', '12/24', '12/25', '12/26', '12/27'];
+const TODAY = 1; // 12/22(화)
+
+//    c: Google 캘린더에서 지정한 일정 색 번호(colorId). 없으면 캘린더 기본 색
+const EVENTS = [
+  { d: 0, allDay: true, c: 11, title: 'P. 매일 한 페이지 작성' },
+  { d: 0, allDay: true, c: 11, title: '(회계마감) KIDA 지출결의서 마감일' },
+  { d: 0, s: 14, e: 19, c: 11, title: '[기획처 통합평가] 평가단 출범식 참석' },
+  { d: 0, s: 22, e: 22.5, c: 2, title: '더리터(도곡초점)' },
+
+  { d: 1, allDay: true, title: '연차휴가(6시~8시)' },
+  { d: 1, allDay: true, c: 7, title: '헬스 화목토(06)' },
+  { d: 1, allDay: true, title: '이동렬 증령 연구담당(전략실)' },
+  { d: 1, s: 9.5, e: 17.5, c: 11, title: '멀티캠 바이브코딩 입문 교육 (1일차)' },
+
+  { d: 2, allDay: true, title: '연차휴가(6시~8시30분)' },
+  { d: 2, s: 9.5, e: 17.5, c: 11, title: '멀티캠 바이브코딩 입문 교육 (2일차)' },
+
+  { d: 3, s: 9.5, e: 17.5, c: 11, title: '멀티캠 바이브코딩 입문 교육 (3일차)' },
+
+  { d: 5, allDay: true, title: '인천(매형네, 매형 어머니 식구 등과 식사)' },
+  { d: 5, allDay: true, title: '인천 레노버 패드 가져가기' },
+  { d: 5, allDay: true, c: 3, title: '경조사 축의금, 조의금 정리' },
+  { d: 5, allDay: true, c: 4, title: '패스원/아이비 //하이브레인넷' },
+  { d: 5, s: 9, e: 9.5, title: '신규회원 도곡 헬스등록' },
+  { d: 5, s: 13, e: 14, title: '인천 점심(with 매형네)' },
+
+  { d: 6, allDay: true, c: 3, title: 'lib. 휴무일 정보' },
+  { d: 6, allDay: true, title: '김영봉 보고서 빌려감' },
+  { d: 6, allDay: true, c: 3, title: '출장공제 액수' },
+  { d: 6, allDay: true, title: '메모 (제목 비공개)' },
+  { d: 6, s: 9, e: 9.5, c: 11, title: '개운산/강남주민편익시설/대치2문화센터 신규등록' },
+];
+
+// Google 캘린더 일정 색 (번호 → 이름·색). 캘린더 화면의 '일정 색상' 메뉴와 같은 11가지
+const GCAL_COLORS = {
+  1:  { name: '라벤더',   hex: '#7986cb' },
+  2:  { name: '세이지',   hex: '#33b679' },
+  3:  { name: '포도',     hex: '#8e24aa' },
+  4:  { name: '플라밍고', hex: '#e67c73' },
+  5:  { name: '바나나',   hex: '#f6bf26' },
+  6:  { name: '귤',       hex: '#f4511e' },
+  7:  { name: '공작',     hex: '#039be5' },
+  8:  { name: '흑연',     hex: '#616161' },
+  9:  { name: '블루베리', hex: '#3f51b5' },
+  10: { name: '바질',     hex: '#0b8043' },
+  11: { name: '토마토',   hex: '#d50000' },
+};
+// 색을 따로 지정하지 않은 일정 = 캘린더 기본 색.
+// (캘린더 기본 색은 조회 결과에 없어서 중립 회색으로 표시해요. 실제 기본 색으로 바꾸려면 아래 hex만 고치세요.)
+const DEFAULT_COLOR = { name: '기본 색', hex: '#a3acc2' };
+const colorOf = ev => GCAL_COLORS[ev.c] || DEFAULT_COLOR;
+
+const HOUR_START = 6, HOUR_END = 24;          // 06시 ~ 23시 칸
+const HOURS = [];
+for (let h = HOUR_START; h < HOUR_END; h++) HOURS.push(h);
+
+const fmt = t => `${String(Math.floor(t)).padStart(2, '0')}:${t % 1 ? '30' : '00'}`;
+const pad = h => String(h).padStart(2, '0');
+
+// ───────────────────────────────────────────────
+// 2. 요약 숫자 + 표
+// ───────────────────────────────────────────────
+(function summary() {
+  const timed = EVENTS.filter(e => !e.allDay);
+  const hours = timed.reduce((sum, e) => sum + (e.e - e.s), 0);
+  const perDay = DAYS.map((_, d) => EVENTS.filter(e => e.d === d).length);
+  const busiest = perDay.indexOf(Math.max(...perDay));
+  const items = [
+    ['전체 일정', EVENTS.length, '개'],
+    ['시간 일정 총합', hours, '시간'],
+    ['종일 일정', EVENTS.length - timed.length, '개'],
+    ['가장 바쁜 날', `${DAYS[busiest]}요일`, `${perDay[busiest]}개`],
+  ];
+  document.getElementById('stats').innerHTML = items.map(([l, v, u]) =>
+    `<div class="stat"><div class="label">${l}</div><div class="value">${v}<small>${u}</small></div></div>`).join('');
+
+  const tbody = document.getElementById('table');
+  DAYS.forEach((day, d) => {
+    const list = EVENTS.filter(e => e.d === d)
+      .sort((a, b) => (a.allDay ? -1 : a.s) - (b.allDay ? -1 : b.s));
+    const rows = list.length ? list : [null];
+    rows.forEach((ev, i) => {
+      const tr = document.createElement('tr');
+      if (d === TODAY) tr.className = 'today';
+      const dayCell = i === 0 ? `<td class="day" rowspan="${rows.length}">${day} ${DATES[d]}${d === TODAY ? ' (오늘)' : ''}</td>` : '';
+      if (!ev) {
+        tr.innerHTML = `${dayCell}<td class="time">—</td><td style="color:var(--muted)">일정 없음</td><td></td>`;
+      } else {
+        const col = colorOf(ev);
+        tr.innerHTML = `${dayCell}<td class="time">${ev.allDay ? '종일' : fmt(ev.s) + '–' + fmt(ev.e)}</td>` +
+          `<td></td><td><span class="chip"><i style="background:${col.hex}"></i>${col.name}</span></td>`;
+        tr.children[i === 0 ? 2 : 1].textContent = ev.title;   // 제목은 글자 그대로
+      }
+      tbody.appendChild(tr);
+    });
+  });
+
+  // 범례: 이번 주에 쓰인 색만, 많이 쓰인 순서로 (색 + 이름 + 개수 → 색만으로 구분하지 않게)
+  const used = new Map();
+  EVENTS.forEach(ev => {
+    const col = colorOf(ev);
+    used.set(col, (used.get(col) || 0) + 1);
+  });
+  const legend = document.getElementById('legend');
+  [...used.entries()].sort((a, b) => b[1] - a[1]).forEach(([col, n]) => {
+    const span = document.createElement('span');
+    span.innerHTML = `<i style="background:${col.hex}"></i>${col.name}<em>${n}</em>`;
+    legend.appendChild(span);
+  });
+})();
+
+// ───────────────────────────────────────────────
+// 3. 3D 막대그래프
+//    X축(가로) = 시간대 (맨 왼쪽 '종일' + 06~23시), Z축(깊이) = 요일, 높이 = 일정 블록을 쌓은 것
+// ───────────────────────────────────────────────
+const NO_ANIM = location.hash.includes('noanim');   // 주소 끝에 #noanim → 애니메이션 없이 바로 표시
+const stage = document.getElementById('stage');
+const labelLayer = document.getElementById('labels');
+const tip = document.getElementById('tip');
+
+const PANEL = 0x0f1424;
+const DIM_COLOR = new THREE.Color(0x1d2647);   // 흐리게 할 때 섞는 색 (바닥과 비슷한 남색)
+
+const STEP_X = 1.0, STEP_Z = 1.45;
+const CELL_W = 0.74, CELL_D = 0.98;           // 블록 바닥 크기 (칸 사이 여백이 생기도록 조금 작게)
+const BLOCK_H = 0.62, BLOCK_GAP = 0.09;       // 블록 1개 높이와 블록 사이 틈
+const ALLDAY_X = -1.7;                        // '종일' 칸은 06시보다 왼쪽에 간격을 두고
+const xOf = h => (h === -1 ? ALLDAY_X : (h - HOUR_START) * STEP_X);
+const zOf = d => d * STEP_Z;
+
+const minX = ALLDAY_X - 0.75, maxX = (HOURS.length - 1) * STEP_X + 0.75;
+const minZ = -STEP_Z / 2, maxZ = zOf(6) + STEP_Z / 2;
+const center = new THREE.Vector3((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+
+// ── 렌더러 ──
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setClearColor(0x000000, 0);          // 투명하게 → 패널의 은은한 그라데이션이 비쳐 보이게
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
+else renderer.outputEncoding = THREE.sRGBEncoding;
+stage.insertBefore(renderer.domElement, labelLayer);
+
+const scene = new THREE.Scene();
+
+scene.fog = new THREE.Fog(PANEL, 34, 62);    // 먼 곳은 배경색으로 스르르 사라지게
+
+// ── 조명: 은은한 하늘빛 + 그림자를 만드는 주 조명 + 뒤쪽 테두리 빛 ──
+scene.add(new THREE.HemisphereLight(0xa9b8ff, 0x0b0f1a, 0.75));
+const key = new THREE.DirectionalLight(0xffffff, 2.0);
+key.position.set(center.x - 8, 18, center.z + 12);
+key.target.position.copy(center);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.radius = 4;
+key.shadow.bias = -0.0005;
+Object.assign(key.shadow.camera, { left: -16, right: 16, top: 12, bottom: -12, near: 1, far: 50 });
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight(0x7d96ff, 0.9);
+rim.position.set(center.x + 10, 6, center.z - 16);
+scene.add(rim);
+
+// ── 바닥: 둥근 모서리 판 + 얇은 격자선 ──
+function roundedRectShape(w, d, r) {
+  const s = new THREE.Shape();
+  const x = -w / 2, y = -d / 2;
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + d - r); s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
+  s.lineTo(x + r, y + d); s.quadraticCurveTo(x, y + d, x, y + d - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+
+const floorW = maxX - minX + 0.6, floorD = maxZ - minZ + 0.6;
+const floorGeo = new THREE.ExtrudeGeometry(roundedRectShape(floorW, floorD, 0.5), {
+  depth: 0.12, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 3, curveSegments: 10,
+});
+floorGeo.rotateX(-Math.PI / 2);
+const floor = new THREE.Mesh(floorGeo, new THREE.MeshStandardMaterial({ color: 0x1a2240, roughness: 0.9, metalness: 0 }));
+floor.position.set(center.x, -0.16, center.z);
+floor.receiveShadow = true;
+scene.add(floor);
+
+// 격자선: 요일 사이 구분선 + 2시간마다 세로선
+const lineMat = new THREE.LineBasicMaterial({ color: 0x2c3657, transparent: true, opacity: 0.9 });
+const linePts = [];
+for (let d = 0; d <= 7; d++) {
+  const z = minZ + d * STEP_Z;
+  linePts.push(new THREE.Vector3(minX, 0.002, z), new THREE.Vector3(maxX, 0.002, z));
+}
+HOURS.forEach(h => {
+  if (h % 2) return;
+  const x = xOf(h) - STEP_X / 2;
+  linePts.push(new THREE.Vector3(x, 0.002, minZ), new THREE.Vector3(x, 0.002, maxZ));
+});
+linePts.push(new THREE.Vector3(ALLDAY_X + 0.75, 0.002, minZ), new THREE.Vector3(ALLDAY_X + 0.75, 0.002, maxZ));
+scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(linePts), lineMat));
+
+// 오늘 줄: 파란 빛이 은은하게 깔린 띠 + 가장자리 선
+const todayStrip = new THREE.Mesh(
+  new THREE.PlaneGeometry(maxX - minX, STEP_Z),
+  new THREE.MeshBasicMaterial({ color: 0x338ced, transparent: true, opacity: 0.1, depthWrite: false })
+);
+todayStrip.rotation.x = -Math.PI / 2;
+todayStrip.position.set(center.x, 0.003, zOf(TODAY));
+scene.add(todayStrip);
+const todayEdge = new THREE.LineSegments(
+  new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(minX, 0.004, zOf(TODAY) - STEP_Z / 2), new THREE.Vector3(maxX, 0.004, zOf(TODAY) - STEP_Z / 2),
+    new THREE.Vector3(minX, 0.004, zOf(TODAY) + STEP_Z / 2), new THREE.Vector3(maxX, 0.004, zOf(TODAY) + STEP_Z / 2),
+  ]),
+  new THREE.LineBasicMaterial({ color: 0x4f9cf0, transparent: true, opacity: 0.55 })
+);
+scene.add(todayEdge);
+
+// 마우스를 올린 칸의 가로줄·세로줄을 비추는 띠 (3D 십자선)
+const hoverMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
+const rowGlow = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, STEP_Z), hoverMat());
+rowGlow.rotation.x = -Math.PI / 2; rowGlow.position.set(center.x, 0.005, 0);
+const colGlow = new THREE.Mesh(new THREE.PlaneGeometry(STEP_X, maxZ - minZ), hoverMat());
+colGlow.rotation.x = -Math.PI / 2; colGlow.position.set(0, 0.006, center.z);
+scene.add(rowGlow, colGlow);
+
+// ── 블록: 둥근 모서리 블록을 일정 수만큼 쌓기 ──
+function blockGeometry(w, d, h) {
+  const r = 0.1, bev = 0.035;
+  const g = new THREE.ExtrudeGeometry(roundedRectShape(w - bev * 2, d - bev * 2, r), {
+    depth: h - bev * 2, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 3, curveSegments: 6,
+  });
+  g.rotateX(-Math.PI / 2);      // 위쪽(+Y)으로 솟도록 눕히기
+  g.translate(0, bev, 0);       // 바닥이 y=0에 오게
+  return g;
+}
+const ALLDAY_W = CELL_W * 1.45;
+const geoAllDay = blockGeometry(ALLDAY_W, CELL_D, BLOCK_H);
+
+// 시각(9.5 = 9시 30분) → 가로 위치. 시간 칸 h는 [h, h+1) 구간이고 그 가운데가 xOf(h)
+const timeX = t => (t - HOUR_START - 0.5) * STEP_X;
+const BAR_INSET = 0.05;  // 블록 양 끝을 살짝 줄여, 바로 이어지는 두 일정 사이에 틈이 보이게
+
+const cells = [];        // 마우스로 가리킬 수 있는 단위: 종일 칸(쌓인 블록들) 또는 시간 일정 1개
+const pickables = [];    // 마우스로 집을 수 있는 블록들
+
+function addBlock(cell, ev, geo, index, y) {
+  // 블록마다 그 일정의 Google 캘린더 색
+  const base = new THREE.Color(colorOf(ev).hex);
+  const mat = new THREE.MeshStandardMaterial({
+    color: base.clone(), roughness: 0.38, metalness: 0.05,
+    emissive: base.clone(), emissiveIntensity: 0.12,
+  });
+  mat.userData.base = base;
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  m.userData = { cell, index };
+  m.position.y = y;
+  cell.group.add(m);
+  cell.blocks.push(m);
+  pickables.push(m);
+}
+
+function addCell(cell, x) {
+  cell.group = new THREE.Group();
+  cell.group.position.set(x, 0, zOf(cell.d));
+  cell.blocks = []; cell.fade = 1; cell.glow = 0.12;
+  if (!NO_ANIM) cell.group.scale.set(cell.allDay ? 1 : 0.0001, 0.0001, 1);
+  scene.add(cell.group);
+  cells.push(cell);
+  return cell;
+}
+
+DAYS.forEach((_, d) => {
+  // ① 종일 일정: '종일' 칸 하나에 위로 쌓기
+  const allList = EVENTS.filter(ev => ev.d === d && ev.allDay);
+  if (allList.length) {
+    const cell = addCell({ d, allDay: true, list: allList, delay: 0.25 + d * 0.07 }, ALLDAY_X);
+    allList.forEach((ev, i) => addBlock(cell, ev, geoAllDay, i, i * (BLOCK_H + BLOCK_GAP)));
+  }
+
+  // ② 시간 일정: 시작~끝까지 이어진 긴 블록 하나로. 시간이 겹치는 일정은 그 위층에 올리기
+  const timed = EVENTS.filter(ev => ev.d === d && !ev.allDay).sort((a, b) => a.s - b.s);
+  const floorEnds = [];  // 층마다 마지막 일정이 끝나는 시각
+  timed.forEach(ev => {
+    let level = floorEnds.findIndex(end => end <= ev.s);
+    if (level === -1) { level = floorEnds.length; floorEnds.push(ev.e); } else floorEnds[level] = ev.e;
+
+    const s = Math.max(ev.s, HOUR_START), e = Math.min(ev.e, HOUR_END);   // 06~24시 밖은 잘라서 표시
+    const len = (e - s) * STEP_X - BAR_INSET * 2;
+    const geo = blockGeometry(len, CELL_D, BLOCK_H);
+    geo.translate(len / 2, 0, 0);          // 블록의 왼쪽 끝(시작 시각)이 기준점 → 왼쪽부터 자라나게
+    const cell = addCell({
+      d, allDay: false, list: [ev], s: ev.s, e: ev.e,
+      delay: 0.25 + d * 0.07 + (s - HOUR_START + 2) * 0.025,
+    }, timeX(s) + BAR_INSET);
+    addBlock(cell, ev, geo, 0, level * (BLOCK_H + BLOCK_GAP));
+  });
+});
+
+// ── HTML 글자 라벨 (매 프레임 3D 위치 → 화면 위치로 옮김) ──
+const labels = [];
+function addLabel(html, pos, cls, anchor = 'center') {
+  const el = document.createElement('div');
+  el.className = 'lbl ' + cls;
+  el.innerHTML = html;
+  labelLayer.appendChild(el);
+  const item = { el, pos, anchor };
+  labels.push(item);
+  return item;
+}
+const hourLabels = {}, dayLabels = {};
+HOURS.forEach(h => {
+  if (h % 2) return;
+  hourLabels[h] = addLabel(`${h}시`, new THREE.Vector3(xOf(h), 0, maxZ + 0.75), 'hour');
+});
+hourLabels[-1] = addLabel('종일', new THREE.Vector3(ALLDAY_X, 0, maxZ + 0.75), 'hour allday');
+DAYS.forEach((day, d) => {
+  dayLabels[d] = addLabel(
+    `<b>${day}</b>${DATES[d]}${d === TODAY ? '<span class="today-tag">오늘</span>' : ''}`,
+    new THREE.Vector3(maxX + 0.55, 0, zOf(d)), 'day' + (d === TODAY ? ' today' : ''), 'left'
+  );
+});
+cells.forEach(c => {
+  if (!c.allDay || c.list.length < 2) return;   // 종일 칸에 2개 이상 쌓였을 때 개수 표시
+  const top = c.list.length * (BLOCK_H + BLOCK_GAP) + 0.25;
+  c.badge = addLabel(String(c.list.length), new THREE.Vector3(ALLDAY_X, top, zOf(c.d)), 'badge');
+});
+
+const tmp = new THREE.Vector3();
+function placeLabels() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  labels.forEach(l => {
+    tmp.copy(l.pos).project(camera);
+    const visible = tmp.z < 1 && tmp.x > -1.2 && tmp.x < 1.2 && tmp.y > -1.2 && tmp.y < 1.2;
+    l.el.style.display = visible ? '' : 'none';
+    if (!visible) return;
+    const x = (tmp.x + 1) / 2 * w, y = (1 - tmp.y) / 2 * h;
+    const shift = l.anchor === 'left' ? 'translate(0,-50%)' : 'translate(-50%,-50%)';
+    l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) ${shift}`;
+  });
+}
+
+// ── 카메라: 부드럽게 따라오는 회전·확대 (관성 효과) ──
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+const HOME = { yaw: 0.32, pitch: 0.78, dist: 30 };
+const target = { ...HOME };
+const view = NO_ANIM ? { ...HOME } : { yaw: 0.75, pitch: 1.15, dist: 46 };   // 처음엔 높은 곳에서 내려오며 시작
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  // 화면 폭에 그래프 전체(라벨 포함 약 26칸)가 들어오도록 거리 자동 맞춤 → 휴대폰에서도 잘리지 않게
+  const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const narrow = camera.aspect < 1.1;          // 세로로 긴 화면(휴대폰): 옆에서 비스듬히 보면 요일이 가로로 펼쳐져 더 크게 보임
+  HOME.yaw = narrow ? 0.95 : 0.32;
+  HOME.pitch = narrow ? 0.85 : 0.78;
+  HOME.dist = Math.max(30, (narrow ? 25 : 26) / (2 * halfH * camera.aspect));
+}
+resize();
+Object.assign(target, HOME);
+if (NO_ANIM) Object.assign(view, HOME);
+else Object.assign(view, { yaw: HOME.yaw + 0.45, pitch: 1.15, dist: HOME.dist * 1.5 });
+window.addEventListener('resize', () => {
+  const wasHome = Math.abs(target.dist - HOME.dist) < 0.5;
+  resize();
+  if (wasHome) target.dist = HOME.dist;       // 확대/축소를 안 했으면 새 화면에 맞춰 다시 맞춤
+});
+
+function placeCamera() {
+  const cp = Math.cos(view.pitch);
+  camera.position.set(
+    center.x + Math.sin(view.yaw) * cp * view.dist,
+    Math.sin(view.pitch) * view.dist,
+    center.z + Math.cos(view.yaw) * cp * view.dist
+  );
+  camera.lookAt(center.x + 0.6, 0.6, center.z);
+}
+
+const pointers = new Map();
+let pinchStart = 0, distStart = 0, downAt = null;
+stage.addEventListener('pointerdown', e => {
+  stage.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  downAt = { x: e.clientX, y: e.clientY };
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinchStart = Math.hypot(a.x - b.x, a.y - b.y);
+    distStart = target.dist;
+  }
+});
+stage.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId);
+  if (!p) { pick(e); return; }
+  if (pointers.size === 1) {
+    target.yaw -= (e.clientX - p.x) * 0.006;
+    target.pitch = Math.min(1.4, Math.max(0.22, target.pitch + (e.clientY - p.y) * 0.004));
+    if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4) {
+      stage.classList.add('dragging');
+      showTip(null);
+    }
+  }
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 2 && pinchStart) {
+    const [a, b] = [...pointers.values()];
+    target.dist = Math.min(80, Math.max(16, distStart * pinchStart / Math.hypot(a.x - b.x, a.y - b.y)));
+  }
+});
+const endPointer = e => {
+  const wasTap = downAt && pointers.size === 1 && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) <= 4;
+  pointers.delete(e.pointerId);
+  if (!pointers.size) { stage.classList.remove('dragging'); downAt = null; }
+  pinchStart = 0;
+  if (wasTap) pick(e);                        // 휴대폰: 탭하면 툴팁
+};
+stage.addEventListener('pointerup', endPointer);
+stage.addEventListener('pointercancel', endPointer);
+stage.addEventListener('pointerleave', () => { if (!pointers.size) showTip(null); });
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  target.dist = Math.min(80, Math.max(16, target.dist * (1 + e.deltaY * 0.0012)));
+}, { passive: false });
+document.getElementById('reset').addEventListener('click', () => Object.assign(target, HOME));
+
+// ── 마우스를 올리면: 그 칸만 밝게, 나머지는 흐리게 + 툴팁 ──
+const ray = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let active = null, activeIndex = -1;
+
+function pick(e) {
+  const r = stage.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(pickables)[0];
+  if (!hit) { showTip(null); return; }
+  showTip(hit.object.userData.cell, hit.object.userData.index, e.clientX - r.left, e.clientY - r.top);
+}
+
+// 가리킨 일정이 걸쳐 있는 시간 라벨들 (종일이면 '종일' 라벨)
+function hourLabelsOf(cell) {
+  if (cell.allDay) return [hourLabels[-1]];
+  return HOURS.filter(h => hourLabels[h] && h + 1 > cell.s && h < cell.e).map(h => hourLabels[h]);
+}
+const duration = (s, e) => {
+  const m = Math.round((e - s) * 60), h = Math.floor(m / 60), r = m % 60;
+  return (h ? `${h}시간` : '') + (h && r ? ' ' : '') + (r ? `${r}분` : '');
+};
+
+function showTip(cell, index = -1, x = 0, y = 0) {
+  if (active && active !== cell) {
+    dayLabels[active.d].el.classList.remove('active');
+    hourLabelsOf(active).forEach(l => l.el.classList.remove('active'));
+  }
+  active = cell; activeIndex = index;
+  if (!cell) { tip.classList.remove('show'); return; }
+
+  dayLabels[cell.d].el.classList.add('active');
+  hourLabelsOf(cell).forEach(l => l.el.classList.add('active'));
+
+  const when = cell.allDay ? '종일' : `${fmt(cell.s)} – ${fmt(cell.e)}`;
+  const extra = cell.allDay ? `${cell.list.length}개` : duration(cell.s, cell.e);
+  tip.innerHTML =
+    `<span class="kind">${cell.allDay ? '종일 일정' : '시간 일정'}</span>` +
+    `<div class="when">${DAYS[cell.d]}요일 ${DATES[cell.d]} · ${when}<small>${extra}</small></div><ul></ul>`;
+  const ul = tip.querySelector('ul');
+  cell.list.forEach((ev, i) => {
+    const li = document.createElement('li');
+    const col = colorOf(ev);
+    li.style.setProperty('--dot', col.hex);   // 앞의 네모 = 그 일정의 캘린더 색
+    li.textContent = ev.title;                 // 제목은 글자 그대로 (HTML로 해석하지 않음)
+    const span = document.createElement('span');
+    span.textContent = `  · ${col.name}`;
+    li.appendChild(span);
+    if (i === index) li.className = 'on';
+    ul.appendChild(li);
+  });
+  tip.classList.add('show');
+  const w = stage.clientWidth, h = stage.clientHeight;
+  let tx = x + 16, ty = y + 16;
+  if (tx + tip.offsetWidth > w - 10) tx = x - tip.offsetWidth - 16;
+  if (ty + tip.offsetHeight > h - 10) ty = y - tip.offsetHeight - 16;
+  tip.style.left = Math.max(10, tx) + 'px';
+  tip.style.top = Math.max(10, ty) + 'px';
+}
+
+// ── 그리기 ──
+const t0 = performance.now();
+let last = t0;
+const ease = p => 1 - Math.pow(1 - p, 3);
+const easeBack = p => { const c = 1.4; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const t = (now - t0) / 1000;
+  const k = 1 - Math.exp(-dt * 7);           // 부드럽게 따라오는 정도
+
+  // 카메라
+  view.yaw += (target.yaw - view.yaw) * k;
+  view.pitch += (target.pitch - view.pitch) * k;
+  view.dist += (target.dist - view.dist) * k;
+  scene.fog.near = view.dist + 4;             // 안개는 카메라 거리에 맞춰: 가까운 그래프는 또렷, 먼 곳만 흐리게
+  scene.fog.far = view.dist + 32;
+  placeCamera();
+
+  // 등장 애니메이션: 종일 블록은 위로 솟고, 시간 블록은 시작 시각에서 끝 시각 쪽으로 쭉 뻗어나감
+  cells.forEach(c => {
+    if (!NO_ANIM) {
+      const p = Math.min(1, Math.max(0, (t - c.delay) / 0.7));
+      c.group.scale.y = Math.max(0.0001, p < 1 ? easeBack(p) : 1);
+      if (!c.allDay) c.group.scale.x = Math.max(0.0001, ease(Math.min(1, Math.max(0, (t - c.delay) / 0.9))));
+    }
+    // 강조/흐리게: 투명하게 하는 대신 바닥색 쪽으로 어둡게 (겹친 블록이 비쳐 지저분해지지 않게)
+    const on = !active || active === c;
+    c.fade += ((on ? 1 : 0.25) - c.fade) * k;
+    c.glow += ((active === c ? 0.45 : 0.12) - c.glow) * k;
+    c.blocks.forEach((b, i) => {
+      const mat = b.material, base = mat.userData.base;
+      mat.color.copy(base).lerp(DIM_COLOR, 1 - c.fade);
+      mat.emissive.copy(base).lerp(DIM_COLOR, 1 - c.fade);
+      // 마우스가 닿은 바로 그 블록은 조금 더 밝게
+      mat.emissiveIntensity = c.glow + (active === c && i === activeIndex ? 0.25 : 0);
+    });
+    if (c.badge) c.badge.el.style.opacity = (on && c.group.scale.y > 0.95) ? 1 : 0.15;
+  });
+
+  // 십자선 띠
+  const glowTo = active ? 0.06 : 0;
+  rowGlow.material.opacity += (glowTo - rowGlow.material.opacity) * k;
+  colGlow.material.opacity += (glowTo - colGlow.material.opacity) * k;
+  if (active) {
+    rowGlow.position.z = zOf(active.d);
+    if (active.allDay) {
+      colGlow.position.x = ALLDAY_X;
+      colGlow.scale.x = ALLDAY_W + 0.2;
+    } else {                                   // 일정이 차지하는 시간 구간 전체를 세로 띠로
+      colGlow.position.x = (timeX(active.s) + timeX(active.e)) / 2;
+      colGlow.scale.x = (active.e - active.s) * STEP_X;
+    }
+  }
+
+  renderer.render(scene, camera);
+  placeLabels();
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

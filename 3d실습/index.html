@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>섬 미니 RPG - 1단계</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #87ceeb; }
+    canvas { display: block; }
+    #info {
+      position: fixed; top: 12px; left: 12px;
+      padding: 8px 12px; border-radius: 8px;
+      background: rgba(0, 0, 0, 0.45); color: #fff;
+      font: 14px/1.5 sans-serif;
+    }
+  </style>
+  <!-- 문제가 생기면 화면에 빨간 글씨로 알려주기 -->
+  <script>
+    window.addEventListener('error', function (e) {
+      var box = document.getElementById('info');
+      if (box) {
+        box.style.background = 'rgba(180, 0, 0, 0.85)';
+        box.textContent = '오류: ' + e.message;
+      }
+    });
+  </script>
+  <!-- Three.js를 같은 폴더의 lib에서 불러오기 (인터넷 없이도 작동) -->
+  <script src="lib/three.min.js"></script>
+</head>
+<body>
+  <div id="info">1단계: 기본 구조 — 섬, 바다, 캐릭터, 3인칭 카메라</div>
+
+  <script>
+    if (typeof THREE === 'undefined') {
+      throw new Error('lib/three.min.js 파일을 찾을 수 없어요. index.html과 lib 폴더가 같은 곳에 있는지 확인하세요.');
+    }
+
+    // ── 1. 장면(Scene): 모든 물체를 담는 공간 ──
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);   // 하늘색 배경
+    scene.fog = new THREE.Fog(0x87ceeb, 30, 90);     // 멀리 있는 곳은 흐리게
+
+    // ── 2. 렌더러: 장면을 화면(canvas)에 그려주는 도구 ──
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;               // 그림자 켜기
+    document.body.appendChild(renderer.domElement);
+
+    // ── 3. 조명 ──
+    // 주변광: 전체를 은은하게 밝힘
+    const ambient = new THREE.HemisphereLight(0xffffff, 0xe0c9a0, 0.7);
+    scene.add(ambient);
+
+    // 방향광: 햇빛처럼 한 방향에서 비추고 그림자를 만듦
+    const sun = new THREE.DirectionalLight(0xfff4d6, 1.6);
+    sun.position.set(15, 25, 10);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -20;
+    sun.shadow.camera.right = 20;
+    sun.shadow.camera.top = 20;
+    sun.shadow.camera.bottom = -20;
+    scene.add(sun);
+
+    // ── 4. 바다: 넓고 파란 평면 ──
+    const sea = new THREE.Mesh(
+      new THREE.PlaneGeometry(300, 300),
+      new THREE.MeshStandardMaterial({ color: 0x1e88c8, roughness: 0.3 })
+    );
+    sea.rotation.x = -Math.PI / 2;   // 세워진 평면을 눕히기
+    sea.position.y = 0;
+    scene.add(sea);
+
+    // ── 5. 섬: 바다 위의 납작하고 둥근 모래 지형 ──
+    const ISLAND_RADIUS = 15;
+    const island = new THREE.Mesh(
+      new THREE.CylinderGeometry(ISLAND_RADIUS, ISLAND_RADIUS + 2, 1.2, 48),
+      new THREE.MeshStandardMaterial({ color: 0xf2d8a7, roughness: 0.9 })
+    );
+    island.position.y = 0.3;          // 윗면 높이 = 0.3 + 0.6 = 0.9
+    island.receiveShadow = true;
+    scene.add(island);
+
+    // 섬 가장자리의 얕은 물(밝은 청록 띠)
+    const shallow = new THREE.Mesh(
+      new THREE.RingGeometry(ISLAND_RADIUS + 1.5, ISLAND_RADIUS + 5, 48),
+      new THREE.MeshStandardMaterial({ color: 0x5fd3d9, transparent: true, opacity: 0.7 })
+    );
+    shallow.rotation.x = -Math.PI / 2;
+    shallow.position.y = 0.02;
+    scene.add(shallow);
+
+    const GROUND_Y = 0.9;             // 섬 윗면 높이
+
+    // ── 6. 플레이어: 간단한 캡슐 + 방향을 알려주는 코 ──
+    const player = new THREE.Group();
+
+    const body = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.5, 1, 8, 16),
+      new THREE.MeshStandardMaterial({ color: 0x3f6ad8 })
+    );
+    body.position.y = 1;              // 캡슐 전체 높이 2 → 바닥에 딱 붙게
+    body.castShadow = true;
+    player.add(body);
+
+    const nose = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.3, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0xffcc33 })
+    );
+    nose.position.set(0, 1.4, -0.55); // 앞쪽(-Z)을 바라봄
+    nose.castShadow = true;
+    player.add(nose);
+
+    player.position.set(0, GROUND_Y, 0);
+    scene.add(player);
+
+    // ── 7. 3인칭 카메라: 플레이어 뒤쪽 위에 배치 ──
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 500);
+    const CAMERA_OFFSET = new THREE.Vector3(0, 4, 8);   // 뒤로 8, 위로 4
+
+    function updateCamera() {
+      // 플레이어가 바라보는 방향에 맞춰 오프셋을 회전
+      const offset = CAMERA_OFFSET.clone().applyQuaternion(player.quaternion);
+      camera.position.copy(player.position).add(offset);
+      camera.lookAt(player.position.x, player.position.y + 1.5, player.position.z);
+    }
+
+    // ── 8. 창 크기가 바뀌면 화면 비율 맞추기 ──
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ── 9. 매 프레임마다 그리기 ──
+    function animate() {
+      requestAnimationFrame(animate);
+      updateCamera();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2026년 12월 달력</title>
+<style>
+  body {
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    background: #f4f6f8;
+    display: flex;
+    justify-content: center;
+    padding: 40px 16px;
+    margin: 0;
+    color: #222;
+  }
+  .calendar {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    padding: 24px;
+    width: 100%;
+    max-width: 560px;
+  }
+  h1 { text-align: center; margin: 0 0 20px; font-size: 1.6rem; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th, td { text-align: center; padding: 12px 0; font-size: 1.05rem; }
+  th { color: #666; font-weight: 600; border-bottom: 1px solid #e3e6ea; }
+  td { height: 48px; vertical-align: middle; }
+  .sun, .holiday { color: #d93025; }
+  .sat { color: #1a73e8; }
+  .today span {
+    display: inline-block;
+    width: 36px; height: 36px; line-height: 36px;
+    border-radius: 50%;
+    background: #222; color: #fff; font-weight: 700;
+  }
+  .holiday { font-weight: 700; }
+  .legend { margin-top: 20px; font-size: 0.95rem; line-height: 1.8; color: #444; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+</style>
+</head>
+<body>
+  <div class="calendar">
+    <h1>2026년 12월</h1>
+    <table>
+      <thead>
+        <tr>
+          <th class="sun">일</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th class="sat">토</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td></td><td></td><td>1</td><td>2</td><td>3</td><td>4</td><td class="sat">5</td></tr>
+        <tr><td class="sun">6</td><td>7</td><td>8</td><td>9</td><td>10</td><td>11</td><td class="sat">12</td></tr>
+        <tr><td class="sun">13</td><td>14</td><td>15</td><td>16</td><td>17</td><td>18</td><td class="sat">19</td></tr>
+        <tr><td class="sun">20</td><td>21</td><td class="today"><span>22</span></td><td>23</td><td>24</td><td class="holiday">🎄25</td><td class="sat">26</td></tr>
+        <tr><td class="sun">27</td><td>28</td><td>29</td><td>30</td><td>31</td><td></td><td></td></tr>
+      </tbody>
+    </table>
+    <div class="legend">
+      <div><span class="dot" style="background:#222"></span>22일(화): 오늘</div>
+      <div><span class="dot" style="background:#d93025"></span>25일(금): 성탄절 (공휴일)</div>
+    </div>
+  </div>
+</body>
+</html>

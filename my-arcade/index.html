@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>동네 공원 산책</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a8d8f0; font-family: sans-serif; }
+  #help {
+    position: fixed; left: 16px; top: 16px; padding: 10px 14px;
+    background: rgba(0,0,0,0.45); color: #fff; border-radius: 8px;
+    font-size: 14px; line-height: 1.6; pointer-events: none;
+  }
+  #help b { display: inline-block; min-width: 18px; text-align: center;
+    background: rgba(255,255,255,0.2); border-radius: 4px; margin-right: 2px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="help">
+  <b>W</b><b>A</b><b>S</b><b>D</b> 또는 방향키로 걷기<br>
+  <b>Shift</b> 누르고 있으면 뛰기<br>
+  마우스 드래그: 카메라 돌리기
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- 기본 설정 ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa8d8f0);
+scene.fog = new THREE.Fog(0xa8d8f0, 40, 110);
+
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 300);
+
+// ---------- 빛 ----------
+scene.add(new THREE.HemisphereLight(0xffffff, 0x5a7a3a, 0.9));
+const sun = new THREE.DirectionalLight(0xfff2d6, 1.6);
+sun.position.set(30, 50, 20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 150 });
+scene.add(sun);
+
+// ---------- 잔디밭 ----------
+const PARK_HALF = 50; // 공원 반 크기 (100 x 100)
+const grass = new THREE.Mesh(
+  new THREE.PlaneGeometry(PARK_HALF * 2, PARK_HALF * 2),
+  new THREE.MeshLambertMaterial({ color: 0x6fae4a })
+);
+grass.rotation.x = -Math.PI / 2;
+grass.receiveShadow = true;
+scene.add(grass);
+
+// 공원 밖 바닥 (조금 더 어두운 색)
+const outside = new THREE.Mesh(
+  new THREE.PlaneGeometry(400, 400),
+  new THREE.MeshLambertMaterial({ color: 0x55803a })
+);
+outside.rotation.x = -Math.PI / 2;
+outside.position.y = -0.02;
+scene.add(outside);
+
+// ---------- 산책로 ----------
+// 곡선을 따라 일정한 폭의 띠를 만들어 길로 사용
+function makePath(points, width, closed) {
+  const curve = new THREE.CatmullRomCurve3(points, closed, 'centripetal');
+  const n = closed ? 200 : 100;
+  const pos = [], idx = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const p = curve.getPointAt(t);
+    const tan = curve.getTangentAt(t);
+    const side = new THREE.Vector3(-tan.z, 0, tan.x).normalize().multiplyScalar(width / 2);
+    pos.push(p.x + side.x, 0.02, p.z + side.z, p.x - side.x, 0.02, p.z - side.z);
+    if (i < n) {
+      const a = i * 2;
+      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xd9c49a, side: THREE.DoubleSide }));
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return curve;
+}
+
+const V = (x, z) => new THREE.Vector3(x, 0, z);
+// 공원을 한 바퀴 도는 순환로
+const loopPath = makePath([
+  V(-30, -25), V(0, -34), V(30, -26), V(36, 0), V(28, 26), V(0, 33), V(-28, 27), V(-37, 2)
+], 3.2, true);
+// 가운데를 가로지르는 샛길
+makePath([V(-37, 2), V(-15, 6), V(0, 0), V(15, -6), V(36, 0)], 2.4, false);
+
+// ---------- 나무 ----------
+const trunkMat = new THREE.MeshLambertMaterial({ color: 0x7a5232 });
+const leafMats = [0x3f8f3a, 0x4fa043, 0x2f7a35].map(c => new THREE.MeshLambertMaterial({ color: c }));
+const trees = []; // 충돌 체크용
+
+function addTree(x, z, s = 1, round = true) {
+  const tree = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25 * s, 0.35 * s, 2.2 * s, 8), trunkMat);
+  trunk.position.y = 1.1 * s;
+  tree.add(trunk);
+  const mat = leafMats[Math.floor(Math.random() * leafMats.length)];
+  if (round) {
+    // 둥근 활엽수
+    [[0, 3.0, 0, 1.5], [0.7, 2.6, 0.3, 1.0], [-0.6, 2.7, -0.3, 1.1]].forEach(([dx, dy, dz, r]) => {
+      const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 1), mat);
+      leaf.position.set(dx * s, dy * s, dz * s);
+      tree.add(leaf);
+    });
+  } else {
+    // 뾰족한 침엽수
+    [[3.2, 1.6, 2.2], [4.2, 1.2, 1.8], [5.0, 0.8, 1.4]].forEach(([y, r, h]) => {
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(r * s, h * s, 8), mat);
+      leaf.position.y = (y - 0.8) * s;
+      tree.add(leaf);
+    });
+  }
+  tree.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  tree.position.set(x, 0, z);
+  tree.rotation.y = Math.random() * Math.PI * 2;
+  scene.add(tree);
+  trees.push({ x, z, r: 0.5 * s });
+}
+
+addTree(-18, -12, 1.2);
+addTree(-10, 18, 1.0, false);
+addTree(12, 14, 1.3);
+addTree(20, -14, 1.0, false);
+addTree(-22, 14, 0.9);
+addTree(5, -20, 1.1);
+addTree(-42, -36, 1.4, false);
+addTree(42, 38, 1.2);
+addTree(44, -40, 1.0);
+addTree(-44, 40, 1.1, false);
+
+// ---------- 연못 ----------
+// (부딪힘은 나무와 같은 충돌 목록 trees에 원을 추가해서 처리)
+function addCollider(x, z, r) { trees.push({ x, z, r }); }
+function shadowAll(obj, cast = true) {
+  obj.traverse(o => { if (o.isMesh) { o.castShadow = cast; o.receiveShadow = true; } });
+}
+
+function addPond(cx, cz) {
+  const pond = new THREE.Group();
+  pond.position.set(cx, 0, cz);
+  const radius = a => 4.8 + 0.4 * Math.sin(3 * a) + 0.25 * Math.cos(5 * a); // 울퉁불퉁한 가장자리
+  const makeShape = extra => {
+    const s = new THREE.Shape();
+    for (let i = 0; i <= 64; i++) {
+      const a = (i / 64) * Math.PI * 2;
+      const r = radius(a) + extra;
+      // Shape는 XY 평면 → 아래에서 X축으로 눕히므로 y에 -z를 넣는다
+      const x = Math.cos(a) * r, y = -Math.sin(a) * r;
+      i === 0 ? s.moveTo(x, y) : s.lineTo(x, y);
+    }
+    return s;
+  };
+  // 물가 모래
+  const bank = new THREE.Mesh(new THREE.ShapeGeometry(makeShape(0.8)), new THREE.MeshLambertMaterial({ color: 0xcdb98a }));
+  bank.rotation.x = -Math.PI / 2; bank.position.y = 0.03;
+  // 물
+  const water = new THREE.Mesh(new THREE.ShapeGeometry(makeShape(0)),
+    new THREE.MeshPhongMaterial({ color: 0x3f8fc4, shininess: 90, specular: 0x99ccff }));
+  water.rotation.x = -Math.PI / 2; water.position.y = 0.05;
+  pond.add(bank, water);
+
+  // 둘레의 돌
+  const rockMat = new THREE.MeshLambertMaterial({ color: 0x9a9a92 });
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + Math.random() * 0.15;
+    const r = radius(a) + 0.45;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25 + Math.random() * 0.2, 0), rockMat);
+    rock.position.set(Math.cos(a) * r, 0.1, Math.sin(a) * r);
+    rock.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    rock.scale.y = 0.6;
+    pond.add(rock);
+  }
+  // 연잎
+  const padMat = new THREE.MeshLambertMaterial({ color: 0x4e9a3c, side: THREE.DoubleSide });
+  [[-1.8, 1.2, 0.6], [-2.4, 0.2, 0.45], [1.5, -2.0, 0.55], [2.2, 1.6, 0.4], [0.3, 2.6, 0.5]].forEach(([x, z, r]) => {
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(r, 16, 0.3, Math.PI * 2 - 0.6), padMat);
+    pad.rotation.x = -Math.PI / 2;
+    pad.rotation.z = Math.random() * Math.PI * 2;
+    pad.position.set(x, 0.07, z);
+    pond.add(pad);
+  });
+  // 연꽃 하나
+  const flower = new THREE.Mesh(new THREE.IcosahedronGeometry(0.18, 0), new THREE.MeshLambertMaterial({ color: 0xf4a6c8 }));
+  flower.position.set(-1.8, 0.18, 1.2);
+  pond.add(flower);
+
+  shadowAll(pond, false);
+  water.receiveShadow = true;
+  scene.add(pond);
+  addCollider(cx, cz, 5.4); // 물에 들어가지 못하게
+}
+addPond(19, 5);
+
+// ---------- 벤치 ----------
+const woodMat = new THREE.MeshLambertMaterial({ color: 0xa8743f });
+const ironMat = new THREE.MeshLambertMaterial({ color: 0x3a3a3a });
+
+// (x, z) 위치에 놓고, (fx, fz) 방향을 바라보게 한다 (앉은 사람이 보는 방향)
+function addBench(x, z, fx, fz) {
+  const bench = new THREE.Group();
+  const box = (w, h, d, mat, px, py, pz) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(px, py, pz);
+    bench.add(m);
+    return m;
+  };
+  // 앉는 판 3줄
+  for (let i = 0; i < 3; i++) box(2.0, 0.06, 0.14, woodMat, 0, 0.48, -0.18 + i * 0.18);
+  // 등받이 2줄 (살짝 뒤로 기울임)
+  for (let i = 0; i < 2; i++) {
+    const slat = box(2.0, 0.14, 0.05, woodMat, 0, 0.68 + i * 0.2, -0.32 - i * 0.03);
+    slat.rotation.x = -0.15;
+  }
+  // 다리 + 팔걸이
+  [-0.85, 0.85].forEach(sx => {
+    box(0.06, 0.48, 0.06, ironMat, sx, 0.24, 0.15);
+    box(0.06, 0.95, 0.06, ironMat, sx, 0.47, -0.3);
+    box(0.06, 0.05, 0.5, ironMat, sx, 0.68, -0.05);
+  });
+  bench.position.set(x, 0, z);
+  bench.rotation.y = Math.atan2(fx, fz);
+  shadowAll(bench);
+  scene.add(bench);
+  // 벤치 길이 방향으로 작은 원 2개
+  const ax = Math.cos(bench.rotation.y), az = -Math.sin(bench.rotation.y);
+  addCollider(x + ax * 0.6, z + az * 0.6, 0.55);
+  addCollider(x - ax * 0.6, z - az * 0.6, 0.55);
+}
+
+// 연못가 벤치 2개 (연못을 바라봄)
+addBench(19, 12.8, 0, -1);
+addBench(10.8, 5, 1, 0);
+// 순환로 옆 벤치 3개 (길 바깥쪽에서 길을 바라봄)
+[0.12, 0.37, 0.87].forEach(t => {
+  const p = loopPath.getPointAt(t);
+  const tan = loopPath.getTangentAt(t);
+  let nx = -tan.z, nz = tan.x;                       // 길에 수직인 방향
+  if (nx * p.x + nz * p.z < 0) { nx = -nx; nz = -nz; } // 공원 바깥쪽을 향하게
+  addBench(p.x + nx * 2.6, p.z + nz * 2.6, -nx, -nz);
+});
+
+// ---------- 작은 매점 ----------
+function addKiosk(x, z, rotY) {
+  const kiosk = new THREE.Group();
+  const W = 4, D = 3, H = 2.6;
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0xf3ead8 });
+  const trimMat = new THREE.MeshLambertMaterial({ color: 0x2f6f5e });
+
+  // 벽: 앞쪽(+z)에 판매창이 뚫린 모양으로 여러 조각을 붙인다
+  const part = (w, h, d, mat, px, py, pz) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(px, py, pz);
+    kiosk.add(m);
+    return m;
+  };
+  part(W, H, 0.15, wallMat, 0, H / 2, -D / 2 + 0.075);           // 뒷벽
+  part(0.15, H, D, wallMat, -W / 2 + 0.075, H / 2, 0);           // 왼벽
+  part(0.15, H, D, wallMat, W / 2 - 0.075, H / 2, 0);            // 오른벽
+  part(W, 1.0, 0.15, wallMat, 0, 0.5, D / 2 - 0.075);            // 앞벽 아래
+  part(W, 0.5, 0.15, wallMat, 0, H - 0.25, D / 2 - 0.075);       // 앞벽 위
+  part(0.5, 1.1, 0.15, wallMat, -W / 2 + 0.25, 1.55, D / 2 - 0.075); // 창 왼쪽 기둥
+  part(0.5, 1.1, 0.15, wallMat, W / 2 - 0.25, 1.55, D / 2 - 0.075);  // 창 오른쪽 기둥
+  part(W - 0.6, 0.08, 0.5, trimMat, 0, 1.04, D / 2 + 0.1);       // 판매대
+  part(W + 0.1, 0.12, 0.2, trimMat, 0, 0.06, D / 2 - 0.05);      // 아래 띠
+  // 안쪽 (어두운 실내 + 선반의 음료)
+  part(W - 0.4, H - 0.2, 0.05, new THREE.MeshLambertMaterial({ color: 0x4a3b2e }), 0, H / 2, -D / 2 + 0.2);
+  part(W - 0.6, 0.06, 0.35, woodMat, 0, 1.5, -D / 2 + 0.4);
+  const drinkColors = [0xd94b3d, 0xf2b134, 0x3d8fd9, 0x48b06a];
+  for (let i = 0; i < 10; i++) {
+    const can = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.26, 10),
+      new THREE.MeshLambertMaterial({ color: drinkColors[i % 4] }));
+    can.position.set(-1.4 + i * 0.31, 1.66, -D / 2 + 0.4);
+    kiosk.add(can);
+  }
+  // 지붕
+  part(W + 0.4, 0.15, D + 0.4, trimMat, 0, H + 0.075, 0);
+  // 줄무늬 차양 (앞으로 기울어짐)
+  const awning = new THREE.Group();
+  const stripes = 8;
+  for (let i = 0; i < stripes; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(W / stripes, 0.05, 1.0),
+      new THREE.MeshLambertMaterial({ color: i % 2 ? 0xffffff : 0xd9483b }));
+    s.position.set(-W / 2 + W / stripes * (i + 0.5), 0, 0.5);
+    awning.add(s);
+  }
+  awning.position.set(0, H - 0.05, D / 2);
+  awning.rotation.x = 0.45;
+  kiosk.add(awning);
+  // 간판 "매점"
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#2f6f5e'; g.fillRect(0, 0, 256, 64);
+  g.fillStyle = '#ffffff'; g.font = 'bold 44px sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('매 점', 128, 34);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.5), new THREE.MeshBasicMaterial({ map: tex }));
+  sign.position.set(0, H + 0.45, D / 2 + 0.2);
+  kiosk.add(sign);
+  part(0.08, 0.3, 0.08, trimMat, -0.8, H + 0.15, D / 2 + 0.15); // 간판 받침
+  part(0.08, 0.3, 0.08, trimMat, 0.8, H + 0.15, D / 2 + 0.15);
+
+  kiosk.position.set(x, 0, z);
+  kiosk.rotation.y = rotY;
+  shadowAll(kiosk);
+  sign.castShadow = false;
+  scene.add(kiosk);
+  // 상자 모양을 원 3개로 대충 덮는다
+  const ax = Math.cos(rotY), az = -Math.sin(rotY);
+  [-1.2, 0, 1.2].forEach(o => addCollider(x + ax * o, z + az * o, 1.6));
+}
+// 북쪽 산책로 옆, 길(남쪽)을 바라보게
+addKiosk(6, 39.5, Math.PI);
+
+// ---------- 내 캐릭터 ----------
+const player = new THREE.Group();
+const bodyMat = new THREE.MeshLambertMaterial({ color: 0x3b7dd8 });
+const skinMat = new THREE.MeshLambertMaterial({ color: 0xf2c9a0 });
+const pantsMat = new THREE.MeshLambertMaterial({ color: 0x34405a });
+
+const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.6, 4, 12), bodyMat);
+body.position.y = 1.25;
+player.add(body);
+
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), skinMat);
+head.position.y = 2.0;
+player.add(head);
+
+// 눈 (앞이 어디인지 보이도록) — 캐릭터의 앞은 +Z 방향
+const eyeMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
+[-0.1, 0.1].forEach(x => {
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), eyeMat);
+  eye.position.set(x, 2.05, 0.27);
+  player.add(eye);
+});
+
+function makeLimb(mat, len, w) {
+  const pivot = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(w, len, 4, 8), mat);
+  m.position.y = -len / 2 - w;
+  pivot.add(m);
+  return pivot;
+}
+const legL = makeLimb(pantsMat, 0.45, 0.12); legL.position.set(-0.15, 0.8, 0);
+const legR = makeLimb(pantsMat, 0.45, 0.12); legR.position.set(0.15, 0.8, 0);
+const armL = makeLimb(bodyMat, 0.4, 0.1);   armL.position.set(-0.48, 1.6, 0);
+const armR = makeLimb(bodyMat, 0.4, 0.1);   armR.position.set(0.48, 1.6, 0);
+player.add(legL, legR, armL, armR);
+
+player.traverse(o => { if (o.isMesh) o.castShadow = true; });
+player.position.set(0, 0, -34); // 산책로 위에서 시작
+player.rotation.y = 0;          // +Z 쪽(공원 안쪽)을 바라봄
+scene.add(player);
+
+// ---------- 키 입력 ----------
+// 키를 'up' / 'down' / 'left' / 'right' / 'run' 으로 통일해서 저장한다.
+// - e.code(키 위치) 우선: 한/영 상태와 상관없이 동작
+// - 방향키도 지원
+// - 일부 브라우저가 한글 입력 중 code를 비워 보내는 경우를 대비해 e.key(ㅈㅁㄴㅇ)도 확인
+const KEYMAP = {
+  KeyW: 'up', ArrowUp: 'up', w: 'up', W: 'up', 'ㅈ': 'up',
+  KeyS: 'down', ArrowDown: 'down', s: 'down', S: 'down', 'ㄴ': 'down',
+  KeyA: 'left', ArrowLeft: 'left', a: 'left', A: 'left', 'ㅁ': 'left',
+  KeyD: 'right', ArrowRight: 'right', d: 'right', D: 'right', 'ㅇ': 'right',
+  ShiftLeft: 'run', ShiftRight: 'run', Shift: 'run',
+};
+const keys = {};
+function setKey(e, down) {
+  const action = KEYMAP[e.code] || KEYMAP[e.key];
+  if (!action) return;
+  keys[action] = down;
+  e.preventDefault(); // 방향키로 페이지가 스크롤되지 않게
+}
+addEventListener('keydown', e => setKey(e, true));
+addEventListener('keyup',   e => setKey(e, false));
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+// 화면을 클릭하면 키 입력을 확실히 받도록 포커스를 가져온다
+renderer.domElement.tabIndex = 0;
+renderer.domElement.style.outline = 'none';
+renderer.domElement.focus();
+
+// ---------- 마우스 드래그로 카메라 돌리기 ----------
+let camYaw = 0;          // 카메라가 바라보는 수평 방향
+let dragging = false, lastX = 0;
+renderer.domElement.addEventListener('pointerdown', e => {
+  dragging = true; lastX = e.clientX; renderer.domElement.focus();
+});
+addEventListener('pointerup', () => { dragging = false; });
+addEventListener('pointermove', e => {
+  if (!dragging) return;
+  camYaw -= (e.clientX - lastX) * 0.005;
+  lastX = e.clientX;
+});
+
+// ---------- 움직임 + 카메라 ----------
+const WALK = 4.5, RUN = 9;
+const PLAYER_R = 0.4;
+let walkPhase = 0, swingAmp = 0;
+const clock = new THREE.Clock();
+
+const camOffset = new THREE.Vector3(0, 4, -8); // 캐릭터 기준 뒤쪽 위
+const camPos = new THREE.Vector3();
+const lookAt = new THREE.Vector3();
+
+// 두 각도 사이의 가장 짧은 차이 (-π ~ π)
+const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+
+function placeCamera(dt, instant) {
+  const desired = camOffset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), camYaw).add(player.position);
+  const k = instant ? 1 : 1 - Math.exp(-5 * dt);
+  camPos.lerp(desired, k);
+  camera.position.copy(camPos);
+  lookAt.set(player.position.x, player.position.y + 1.6, player.position.z);
+  camera.lookAt(lookAt);
+}
+placeCamera(0, true);
+
+function update(dt) {
+  const f = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);    // 화면 앞/뒤
+  const r = (keys.right ? 1 : 0) - (keys.left ? 1 : 0); // 화면 오른쪽/왼쪽
+  const running = !!keys.run;
+  const moving = f !== 0 || r !== 0;
+
+  if (moving) {
+    // 카메라 기준 방향을 월드 방향으로 바꾼다
+    const fwdX = Math.sin(camYaw), fwdZ = Math.cos(camYaw);
+    const rightX = -Math.cos(camYaw), rightZ = Math.sin(camYaw);
+    let mx = fwdX * f + rightX * r;
+    let mz = fwdZ * f + rightZ * r;
+    const len = Math.hypot(mx, mz);
+    mx /= len; mz /= len;
+
+    // 캐릭터가 가는 방향을 부드럽게 바라보도록 회전
+    const heading = Math.atan2(mx, mz);
+    player.rotation.y += angleDiff(player.rotation.y, heading) * (1 - Math.exp(-12 * dt));
+
+    // 앞으로 걸을 때는 카메라가 천천히 캐릭터 뒤로 돌아간다
+    if (f > 0 && !dragging) {
+      camYaw += angleDiff(camYaw, player.rotation.y) * (1 - Math.exp(-2 * dt));
+    }
+
+    const speed = running ? RUN : WALK;
+    let nx = player.position.x + mx * speed * dt;
+    let nz = player.position.z + mz * speed * dt;
+
+    // 나무에 부딪히면 밀어내기
+    for (const t of trees) {
+      const ddx = nx - t.x, ddz = nz - t.z;
+      const dist = Math.hypot(ddx, ddz);
+      const min = t.r + PLAYER_R;
+      if (dist < min && dist > 0.0001) {
+        nx = t.x + (ddx / dist) * min;
+        nz = t.z + (ddz / dist) * min;
+      }
+    }
+    // 공원 밖으로 못 나가게
+    const lim = PARK_HALF - 1;
+    player.position.x = THREE.MathUtils.clamp(nx, -lim, lim);
+    player.position.z = THREE.MathUtils.clamp(nz, -lim, lim);
+
+    walkPhase += dt * (running ? 14 : 9);
+  }
+
+  // 걷는 동작 (멈추면 흔들림 크기가 부드럽게 0으로 줄어듦)
+  const targetAmp = moving ? (running ? 0.9 : 0.6) : 0;
+  swingAmp += (targetAmp - swingAmp) * (1 - Math.exp(-10 * dt));
+  const swing = Math.sin(walkPhase) * swingAmp;
+  legL.rotation.x = swing;
+  legR.rotation.x = -swing;
+  armL.rotation.x = -swing * 0.8;
+  armR.rotation.x = swing * 0.8;
+  const bob = moving ? Math.abs(Math.sin(walkPhase)) * 0.08 : 0;
+  body.position.y = 1.25 + bob;
+  head.position.y = 2.0 + bob;
+
+  // 그림자가 캐릭터를 따라오도록
+  sun.position.set(player.position.x + 30, 50, player.position.z + 20);
+  sun.target.position.copy(player.position);
+  sun.target.updateMatrixWorld();
+
+  placeCamera(dt, false);
+}
+
+function loop() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+loop();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
